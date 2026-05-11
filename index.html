@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Post-Mortem · Feriados 21/04 e 01/05</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#0a0c10; --surface:#111318; --surface2:#1a1d24; --border:#252830;
+    --gold:#f5c842; --cyan:#38d9d9; --red:#ff4d6a; --green:#3ddc97;
+    --orange:#ff8c42; --blue:#5b9bf5; --purple:#9b6af5;
+    --text:#e8eaf0; --text-dim:#7b8099; --text-muted:#454960;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;}
+  body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:0;opacity:.35;}
+
+  /* NAV */
+  .nav{position:sticky;top:0;z-index:100;background:rgba(10,12,16,.93);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);padding:0 32px;display:flex;align-items:stretch;}
+  .nav-brand{display:flex;align-items:center;gap:10px;padding:14px 20px 14px 0;border-right:1px solid var(--border);margin-right:8px;flex-shrink:0;}
+  .nav-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);}
+  .nav-brand-text{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;white-space:nowrap;}
+  .nav-tabs{display:flex;gap:2px;align-items:center;padding:8px 0;}
+  .nav-tab{display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:7px;cursor:pointer;font-family:'DM Mono',monospace;font-size:11px;font-weight:500;color:var(--text-dim);border:1px solid transparent;transition:all .18s;white-space:nowrap;user-select:none;}
+  .nav-tab:hover{color:var(--text);background:var(--surface2);}
+  .nav-tab.active{border-color:var(--border);background:var(--surface);}
+  .nav-tab.active.t1{color:var(--gold);border-color:rgba(245,200,66,.3);}
+  .nav-tab.active.t2{color:var(--cyan);border-color:rgba(56,217,217,.3);}
+  .nav-tab.active.i1{color:var(--orange);border-color:rgba(255,140,66,.3);}
+  .nav-tab.active.i2{color:var(--purple);border-color:rgba(155,106,245,.3);}
+  .tab-num{font-size:9px;padding:2px 5px;border-radius:3px;font-weight:700;}
+  .t1 .tab-num{background:rgba(245,200,66,.15);color:var(--gold);}
+  .t2 .tab-num{background:rgba(56,217,217,.12);color:var(--cyan);}
+  .i1 .tab-num{background:rgba(255,140,66,.15);color:var(--orange);}
+  .i2 .tab-num{background:rgba(155,106,245,.15);color:var(--purple);}
+
+  /* PAGES */
+  .page{display:none;position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:44px 32px 80px;}
+  .page.active{display:block;animation:fadeUp .35s ease both;}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
+
+  /* HEADER */
+  .ph{margin-bottom:36px;padding-bottom:28px;border-bottom:1px solid var(--border);}
+  .pbadge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:3px;margin-bottom:12px;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;}
+  .pbadge::before{content:'●';font-size:8px;}
+  .bg{background:rgba(245,200,66,.12);border:1px solid rgba(245,200,66,.25);color:var(--gold);}
+  .bc{background:rgba(56,217,217,.1);border:1px solid rgba(56,217,217,.25);color:var(--cyan);}
+  .bo{background:rgba(255,140,66,.12);border:1px solid rgba(255,140,66,.25);color:var(--orange);}
+  .bp{background:rgba(155,106,245,.12);border:1px solid rgba(155,106,245,.25);color:var(--purple);}
+  h1{font-family:'Syne',sans-serif;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.1;}
+  .psub{margin-top:8px;font-size:13px;color:var(--text-dim);font-weight:300;}
+
+  /* GRIDS */
+  .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px;}
+  .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px;}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px;}
+
+  /* KPI */
+  .kc{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px;position:relative;overflow:hidden;}
+  .kc::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+  .kg::after{background:linear-gradient(90deg,var(--gold),transparent);}
+  .kcy::after{background:linear-gradient(90deg,var(--cyan),transparent);}
+  .kr::after{background:linear-gradient(90deg,var(--red),transparent);}
+  .kgr::after{background:linear-gradient(90deg,var(--green),transparent);}
+  .ko::after{background:linear-gradient(90deg,var(--orange),transparent);}
+  .kb::after{background:linear-gradient(90deg,var(--blue),transparent);}
+  .kp::after{background:linear-gradient(90deg,var(--purple),transparent);}
+  .kl{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--text-muted);font-family:'DM Mono',monospace;margin-bottom:10px;}
+  .kv{font-family:'Syne',sans-serif;font-size:28px;font-weight:800;line-height:1;letter-spacing:-.02em;margin-bottom:4px;}
+  .ks{font-size:11px;color:var(--text-muted);font-weight:300;}
+  .kn{margin-top:8px;font-size:11px;color:var(--text-dim);}
+
+  /* CARD */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:22px;position:relative;overflow:hidden;}
+  .ct{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--text);margin-bottom:16px;}
+  canvas{max-height:220px;}
+
+  /* STAT ROW */
+  .sr{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);}
+  .sr:last-child{border-bottom:none;}
+  .sn{font-size:12px;color:var(--text-dim);}
+  .sv{font-family:'DM Mono',monospace;font-size:13px;font-weight:500;}
+  .cbar{height:4px;background:var(--border);border-radius:2px;margin:6px 0 14px;overflow:hidden;}
+  .cbf{height:100%;border-radius:2px;}
+  .sep{height:1px;background:var(--border);margin:14px 0;}
+
+  /* RANKING */
+  .rr{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);}
+  .rr:last-child{border-bottom:none;}
+  .rn{font-family:'DM Mono',monospace;font-size:10px;color:var(--text-muted);width:18px;text-align:right;flex-shrink:0;}
+  .rnm{font-family:'DM Mono',monospace;font-size:12px;font-weight:500;flex:1;min-width:70px;}
+  .rbw{flex:2;}
+  .rbar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;}
+  .rfill{height:100%;border-radius:3px;}
+  .rc{font-family:'DM Mono',monospace;font-size:12px;font-weight:500;width:28px;text-align:right;flex-shrink:0;}
+
+  /* HEATMAP */
+  .hmr{display:flex;align-items:center;gap:8px;margin-bottom:7px;}
+  .hml{font-family:'DM Mono',monospace;font-size:10px;color:var(--text-dim);width:90px;flex-shrink:0;text-align:right;}
+  .hmc{height:28px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:'DM Mono',monospace;font-size:10px;font-weight:500;min-width:32px;padding:0 8px;}
+  .hmn{margin-top:10px;font-size:11px;color:var(--text-muted);font-family:'DM Mono',monospace;}
+
+  /* INSIGHTS */
+  .ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px;}
+  .ins{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:20px;display:flex;gap:14px;align-items:flex-start;}
+  .ins-ico{font-size:22px;flex-shrink:0;line-height:1;margin-top:2px;}
+  .ins-title{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;margin-bottom:6px;}
+  .ins-text{font-size:12px;color:var(--text-dim);line-height:1.65;}
+
+  .seclabel{display:flex;align-items:center;gap:10px;margin-bottom:16px;margin-top:28px;}
+  .sltext{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--text-dim);white-space:nowrap;}
+  .sldiv{flex:1;height:1px;background:var(--border);}
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-brand">
+    <div class="nav-dot"></div>
+    <div class="nav-brand-text">Post-Mortem · 2026</div>
+  </div>
+  <div class="nav-tabs">
+    <div class="nav-tab t1 active" onclick="showPage('p1',this)"><span class="tab-num">01</span>Tiradentes · 21/04</div>
+    <div class="nav-tab t2" onclick="showPage('p2',this)"><span class="tab-num">02</span>Dia do Trabalhador · 01/05</div>
+    <div class="nav-tab i1" onclick="showPage('p3',this)"><span class="tab-num">03</span>Infrutíferos · W17</div>
+    <div class="nav-tab i2" onclick="showPage('p4',this)"><span class="tab-num">04</span>Infrutíferos · W18</div>
+  </div>
+</nav>
+
+<!-- ══════════ PÁGINA 1 · TIRADENTES ══════════ -->
+<div id="p1" class="page active">
+  <div class="ph">
+    <div class="pbadge bg">Rotas Absorvidas · FTL → Dedicados · W17-2026</div>
+    <h1>Tiradentes <span style="color:var(--gold)">21/04</span></h1>
+    <div class="psub">Quarta-feira · Absorção DD · 54 rotas FTL analisadas</div>
+  </div>
+
+  <div class="g4">
+    <div class="kc kg"><div class="kl">Rotas FTL Absorvidas</div><div class="kv" style="color:var(--gold)">54</div><div class="ks">Total da operação W17</div></div>
+    <div class="kc kr"><div class="kl">Cancelamentos</div><div class="kv" style="color:var(--red)">9</div><div class="ks">16.7% das rotas</div><div class="kn" style="color:var(--red)">▲ pior taxa do período</div></div>
+    <div class="kc kcy"><div class="kl">Ocupação Média</div><div class="kv" style="color:var(--cyan)">40.9%</div><div class="ks">Média das rotas executadas</div><div class="kn" style="color:var(--green)">✓ melhor ocupação</div></div>
+    <div class="kc kgr"><div class="kl">Saving Médio / Rota</div><div class="kv" style="color:var(--green)">R$2.691</div><div class="ks">Total estimado: R$145k</div></div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="ct">Distribuição de Cancelamentos</div>
+      <canvas id="c1pie"></canvas>
+    </div>
+    <div class="card">
+      <div class="ct">Breakdown por Tipo de Cancelamento</div>
+      <div class="sr"><span class="sn">✅ Executadas com sucesso</span><span class="sv" style="color:var(--green)">45 rotas · 83.3%</span></div>
+      <div class="cbar"><div class="cbf" style="width:83.3%;background:var(--green)"></div></div>
+      <div class="sr"><span class="sn">🔴 Infrutífera</span><span class="sv" style="color:var(--red)">7 rotas · 77.8% dos cancel.</span></div>
+      <div class="sr"><span class="sn">🟠 Cancelamento Prévio</span><span class="sv" style="color:var(--orange)">1 rota · 11.1%</span></div>
+      <div class="sr"><span class="sn">🟣 Erro de Programação</span><span class="sv" style="color:var(--purple)">1 rota · 11.1%</span></div>
+      <div class="sep"></div>
+      <div class="sr"><span class="sn" style="color:var(--text);font-weight:600">Total Cancelado</span><span class="sv" style="color:var(--red)">9 rotas · 16.7%</span></div>
+      <div class="cbar"><div class="cbf" style="width:16.7%;background:var(--red)"></div></div>
+    </div>
+  </div>
+
+  <div class="g2">
+    <div class="card"><div class="ct">Ocupação por Faixa (%)</div><canvas id="c1ocup"></canvas></div>
+    <div class="card"><div class="ct">Saving por Faixa de Valor (R$)</div><canvas id="c1sav"></canvas></div>
+  </div>
+
+  <div class="seclabel"><span class="sltext">Insights</span><div class="sldiv"></div></div>
+  <div class="ins-grid">
+    <div class="ins"><div class="ins-ico">⚠️</div><div><div class="ins-title" style="color:var(--red)">Taxa de Cancelamento Elevada</div><div class="ins-text">Com <strong style="color:var(--red)">16.7%</strong> de cancelamentos, Tiradentes foi o pior feriado do período. A causa dominante foram as infrutíferas (77.8% dos cancelamentos) — remetentes indisponíveis no próprio dia do feriado (quarta-feira).</div></div></div>
+    <div class="ins"><div class="ins-ico">🏆</div><div><div class="ins-title" style="color:var(--cyan)">Melhor Ocupação do Período</div><div class="ins-text">As rotas executadas atingiram <strong style="color:var(--cyan)">40.9% de ocupação média</strong> — 13pp acima do 01/05. A escala menor (54 rotas) pode ter favorecido a seleção de rotas com maior demanda concentrada.</div></div></div>
+    <div class="ins"><div class="ins-ico">💰</div><div><div class="ins-title">Saving Total: ~R$145k</div><div class="ins-text">Com R$2.691/rota e 54 rotas absorvidas, o saving acumulado estimado é <strong style="color:var(--green)">~R$145.319</strong>. As 9 rotas canceladas representam potencial não capturado de ~R$24k.</div></div></div>
+    <div class="ins"><div class="ins-ico">🔁</div><div><div class="ins-title">Erro de Programação: Evitável</div><div class="ins-text">1 rota foi cancelada por <strong style="color:var(--purple)">erro de programação</strong> — 100% evitável com revisão prévia D-2. Recomenda-se checklist de validação de CPTs e compatibilidade operacional antes de todo feriado.</div></div></div>
+  </div>
+</div>
+
+<!-- ══════════ PÁGINA 2 · DIA DO TRABALHADOR ══════════ -->
+<div id="p2" class="page">
+  <div class="ph">
+    <div class="pbadge bc">Rotas Absorvidas · FTL → Dedicados · W18-2026</div>
+    <h1>Dia do Trabalhador <span style="color:var(--cyan)">01/05</span></h1>
+    <div class="psub">Sábado · Absorção DD · 88 rotas FTL analisadas</div>
+  </div>
+
+  <div class="g4">
+    <div class="kc kcy"><div class="kl">Rotas FTL Absorvidas</div><div class="kv" style="color:var(--cyan)">88</div><div class="ks">+63% vs Tiradentes</div><div class="kn" style="color:var(--green)">▲ maior operação</div></div>
+    <div class="kc ko"><div class="kl">Cancelamentos</div><div class="kv" style="color:var(--orange)">7</div><div class="ks">8.0% das rotas</div><div class="kn" style="color:var(--green)">▼ melhor taxa do período</div></div>
+    <div class="kc kb"><div class="kl">Ocupação Média</div><div class="kv" style="color:var(--blue)">27.7%</div><div class="ks">Média das rotas</div><div class="kn" style="color:var(--orange)">▼ menor ocupação</div></div>
+    <div class="kc kgr"><div class="kl">Saving Médio / Rota</div><div class="kv" style="color:var(--green)">R$3.177</div><div class="ks">+18% vs Tiradentes</div><div class="kn" style="color:var(--green)">▲ melhor saving</div></div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="ct">Distribuição de Cancelamentos</div>
+      <canvas id="c2pie"></canvas>
+    </div>
+    <div class="card">
+      <div class="ct">Breakdown por Tipo de Cancelamento</div>
+      <div class="sr"><span class="sn">✅ Executadas com sucesso</span><span class="sv" style="color:var(--green)">81 rotas · 92.0%</span></div>
+      <div class="cbar"><div class="cbf" style="width:92%;background:var(--green)"></div></div>
+      <div class="sr"><span class="sn">🔴 Infrutífera</span><span class="sv" style="color:var(--red)">3 rotas · 42.9% dos cancel.</span></div>
+      <div class="sr"><span class="sn">🟠 Cancelamento Prévio</span><span class="sv" style="color:var(--orange)">2 rotas · 28.6%</span></div>
+      <div class="sr"><span class="sn">🔵 Ajuste de Pleito</span><span class="sv" style="color:var(--blue)">1 rota · 14.3%</span></div>
+      <div class="sr"><span class="sn">⚫ No-Show</span><span class="sv" style="color:var(--text-dim)">1 rota · 14.3%</span></div>
+      <div class="sep"></div>
+      <div class="sr"><span class="sn" style="color:var(--text);font-weight:600">Total Cancelado</span><span class="sv" style="color:var(--orange)">7 rotas · 8.0%</span></div>
+      <div class="cbar"><div class="cbf" style="width:8%;background:var(--orange)"></div></div>
+    </div>
+  </div>
+
+  <div class="g2">
+    <div class="card"><div class="ct">Ocupação por Faixa (%)</div><canvas id="c2ocup"></canvas></div>
+    <div class="card"><div class="ct">Saving por Faixa de Valor (R$)</div><canvas id="c2sav"></canvas></div>
+  </div>
+
+  <div class="seclabel"><span class="sltext">Insights</span><div class="sldiv"></div></div>
+  <div class="ins-grid">
+    <div class="ins"><div class="ins-ico">🏆</div><div><div class="ins-title" style="color:var(--green)">Melhor Execução do Período</div><div class="ins-text">Com <strong style="color:var(--green)">92% de taxa de execução</strong> e saving médio de R$3.177/rota, o 01/05 foi o feriado mais eficiente. Mais rotas absorvidas com menos cancelamentos absolutos (7 vs 9) e taxa percentual 2× menor.</div></div></div>
+    <div class="ins"><div class="ins-ico">⚠️</div><div><div class="ins-title" style="color:var(--orange)">Baixa Ocupação: Oportunidade de Melhoria</div><div class="ins-text">A ocupação de <strong style="color:var(--orange)">27.7%</strong> indica veículos subutilizados. Com ~28 paletes de capacidade por carreta, elevar a ocupação para 40%+ poderia aumentar consideravelmente o custo-benefício da absorção DD.</div></div></div>
+    <div class="ins"><div class="ins-ico">📦</div><div><div class="ins-title">Novos Tipos de Falha em Maior Escala</div><div class="ins-text">Com maior volume surgiram <strong>No-Show</strong> (transportador ausente) e <strong>Ajuste de Pleito</strong> — ausentes em Tiradentes. Operações maiores em feriados exigem gestão ativa de fornecedores com confirmação D-1.</div></div></div>
+    <div class="ins"><div class="ins-ico">📈</div><div><div class="ins-title">Evolução Positiva Entre Feriados</div><div class="ins-text">63% mais rotas absorvidas, taxa de cancelamento 2× menor e saving 18% superior: o 01/05 demonstra <strong>aprendizado operacional</strong> claro. A absorção DD em feriados está gerando retornos crescentes.</div></div></div>
+  </div>
+</div>
+
+<!-- ══════════ PÁGINA 3 · INFRUTÍFEROS W17 ══════════ -->
+<div id="p3" class="page">
+  <div class="ph">
+    <div class="pbadge bo">Infrutíferos · Dedicados · W17-2026</div>
+    <h1>Infrutíferos <span style="color:var(--orange)">Tiradentes · W17</span></h1>
+    <div class="psub">21/04 (quarta-feira) · 198 ocorrências infrutíferas na semana</div>
+  </div>
+
+  <div class="g4">
+    <div class="kc ko"><div class="kl">Total de Ocorrências</div><div class="kv" style="color:var(--orange)">198</div><div class="ks">Rotas infrutíferas W17</div></div>
+    <div class="kc kr"><div class="kl">Origem Mais Crítica</div><div class="kv" style="color:var(--red)">BRXSP9</div><div class="ks">43 casos · 21.7% do total</div></div>
+    <div class="kc kg"><div class="kl">Dia Mais Crítico</div><div class="kv" style="color:var(--gold)">Quarta</div><div class="ks">104 casos · 52.5% do total</div></div>
+    <div class="kc kb"><div class="kl">Faixa Mais Crítica</div><div class="kv" style="color:var(--blue)">0h–6h</div><div class="ks">97 casos · 48.9% do total</div></div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="ct">Ranking de Origens Ofensoras — W17</div>
+      <div class="rr"><span class="rn">1</span><span class="rnm" style="color:var(--red)">BRXSP9</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:100%;background:var(--red)"></div></div></div><span class="rc" style="color:var(--red)">43</span></div>
+      <div class="rr"><span class="rn">2</span><span class="rnm">BRPR01</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:37%;background:var(--orange)"></div></div></div><span class="rc">16</span></div>
+      <div class="rr"><span class="rn">3</span><span class="rnm">BRXSP2</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:35%;background:var(--orange)"></div></div></div><span class="rc">15</span></div>
+      <div class="rr"><span class="rn">4</span><span class="rnm">BRXSP5</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:33%;background:var(--gold)"></div></div></div><span class="rc">14</span></div>
+      <div class="rr"><span class="rn">5</span><span class="rnm">XMG1</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:30%;background:var(--gold)"></div></div></div><span class="rc">13</span></div>
+      <div class="rr"><span class="rn">6</span><span class="rnm">BRXSP1</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:28%;background:var(--blue)"></div></div></div><span class="rc">12</span></div>
+      <div class="rr"><span class="rn">7</span><span class="rnm">BRRJ02</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:26%;background:var(--blue)"></div></div></div><span class="rc">11</span></div>
+      <div class="rr"><span class="rn">8</span><span class="rnm">BRXSP10</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:19%;background:var(--text-muted)"></div></div></div><span class="rc">8</span></div>
+      <div class="rr"><span class="rn">9</span><span class="rnm">BRSP06</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:16%;background:var(--text-muted)"></div></div></div><span class="rc">7</span></div>
+      <div class="rr"><span class="rn">10</span><span class="rnm">BRMG01/03</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:14%;background:var(--text-muted)"></div></div></div><span class="rc">6</span></div>
+    </div>
+    <div class="card">
+      <div class="ct">Composição Top 5 vs Outros</div>
+      <canvas id="c3pie"></canvas>
+    </div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="ct">Heatmap — Dia da Semana · W17</div>
+      <div style="margin-top:8px">
+        <div class="hmr"><span class="hml">Segunda</span><div class="hmc" style="width:40px;background:rgba(255,140,66,.12);color:var(--orange)">8</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">4.0%</span></div>
+        <div class="hmr"><span class="hml">Terça</span><div class="hmc" style="width:55px;background:rgba(255,140,66,.18);color:var(--orange)">11</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">5.6%</span></div>
+        <div class="hmr"><span class="hml">Quarta ⚠️</span><div class="hmc" style="width:400px;background:rgba(255,77,106,.4);color:var(--red);font-weight:700;font-size:13px">104</div><span style="margin-left:8px;font-size:10px;color:var(--red);font-family:'DM Mono',monospace;font-weight:700">52.5%</span></div>
+        <div class="hmr"><span class="hml">Quinta</span><div class="hmc" style="width:130px;background:rgba(255,140,66,.3);color:var(--orange)">27</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">13.6%</span></div>
+        <div class="hmr"><span class="hml">Sexta</span><div class="hmc" style="width:110px;background:rgba(255,140,66,.25);color:var(--orange)">23</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">11.6%</span></div>
+        <div class="hmr"><span class="hml">Sábado</span><div class="hmc" style="width:72px;background:rgba(255,140,66,.18);color:var(--orange)">15</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">7.6%</span></div>
+        <div class="hmr"><span class="hml">Domingo</span><div class="hmc" style="width:48px;background:rgba(255,140,66,.13);color:var(--orange)">10</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">5.1%</span></div>
+      </div>
+      <div class="hmn">💡 Quarta-feira (feriado) = 52.5% das ocorrências da semana.</div>
+    </div>
+    <div class="card">
+      <div class="ct">Distribuição por Faixa Horária (CPT)</div>
+      <canvas id="c3faixa"></canvas>
+      <div style="margin-top:14px">
+        <div class="sr"><span class="sn">🌙 Madrugada (0h–6h)</span><span class="sv" style="color:var(--blue)">97 · 48.9%</span></div>
+        <div class="sr"><span class="sn">🌅 Manhã (6h–12h)</span><span class="sv" style="color:var(--gold)">43 · 21.7%</span></div>
+        <div class="sr"><span class="sn">☀️ Tarde (12h–18h)</span><span class="sv" style="color:var(--orange)">31 · 15.7%</span></div>
+        <div class="sr"><span class="sn">🌆 Noite (18h–24h)</span><span class="sv" style="color:var(--purple)">27 · 13.6%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="seclabel"><span class="sltext">Insights</span><div class="sldiv"></div></div>
+  <div class="ins-grid">
+    <div class="ins"><div class="ins-ico">🔴</div><div><div class="ins-title" style="color:var(--red)">BRXSP9 — Epicentro Isolado</div><div class="ins-text">Com 43 ocorrências, BRXSP9 representa <strong style="color:var(--red)">21.7% de todas as infrutíferas de W17</strong>. O hub concentra múltiplos remetentes e, em feriado de quarta-feira, o volume de coletas inviáveis cresce exponencialmente.</div></div></div>
+    <div class="ins"><div class="ins-ico">📅</div><div><div class="ins-title" style="color:var(--orange)">Feriado = Dia de Pico de Falhas</div><div class="ins-text">A quarta-feira (21/04) concentrou <strong>104 das 198 ocorrências</strong>. Os protocolos de coleta para <strong>o próprio dia do feriado</strong> precisam de revisão — não apenas o planejamento pré-feriado.</div></div></div>
+    <div class="ins"><div class="ins-ico">🌙</div><div><div class="ins-title">CPTs na Madrugada São as Mais Problemáticas</div><div class="ins-text">A faixa <strong style="color:var(--blue)">0h–6h</strong> acumula <strong>48.9% das infrutíferas</strong>. Em feriados, a operação dos remetentes na madrugada é quase inexistente. Recomenda-se reclassificar CPTs nessa faixa para início de manhã.</div></div></div>
+    <div class="ins"><div class="ins-ico">🗺️</div><div><div class="ins-title">Concentração em Hubs SP e PR</div><div class="ins-text">7 das 10 maiores origens são hubs de SP (BRXSP1,2,5,9,10) e PR (BRPR01), com BRRJ02 do RJ. Essas regiões concentram os maiores volumes e riscos em feriados nacionais de quarta-feira.</div></div></div>
+  </div>
+</div>
+
+<!-- ══════════ PÁGINA 4 · INFRUTÍFEROS W18 ══════════ -->
+<div id="p4" class="page">
+  <div class="ph">
+    <div class="pbadge bp">Infrutíferos · Dedicados · W18-2026</div>
+    <h1>Infrutíferos <span style="color:var(--purple)">01/05 · W18</span></h1>
+    <div class="psub">01/05 (sábado) · 142 ocorrências infrutíferas na semana</div>
+  </div>
+
+  <div class="g4">
+    <div class="kc kp"><div class="kl">Total de Ocorrências</div><div class="kv" style="color:var(--purple)">142</div><div class="ks">-28% vs W17 (198 casos)</div><div class="kn" style="color:var(--green)">▼ melhora em relação a W17</div></div>
+    <div class="kc kr"><div class="kl">Origem Mais Crítica</div><div class="kv" style="color:var(--red)">BRXSP9</div><div class="ks">24 casos · 16.9% do total</div></div>
+    <div class="kc kp"><div class="kl">Dia Mais Crítico</div><div class="kv" style="color:var(--purple)">Sábado</div><div class="ks">75 casos · 52.8% do total</div></div>
+    <div class="kc kb"><div class="kl">Faixa Mais Crítica</div><div class="kv" style="color:var(--blue)">0h–6h</div><div class="ks">77 casos · 54.2% do total</div></div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="ct">Ranking de Origens Ofensoras — W18</div>
+      <div class="rr"><span class="rn">1</span><span class="rnm" style="color:var(--red)">BRXSP9</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:100%;background:var(--red)"></div></div></div><span class="rc" style="color:var(--red)">24</span></div>
+      <div class="rr"><span class="rn">2</span><span class="rnm">BRXSP5</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:58%;background:var(--orange)"></div></div></div><span class="rc">14</span></div>
+      <div class="rr"><span class="rn">3</span><span class="rnm">BRPR01</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:54%;background:var(--orange)"></div></div></div><span class="rc">13</span></div>
+      <div class="rr"><span class="rn">4</span><span class="rnm">ARENA</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:46%;background:var(--purple)"></div></div></div><span class="rc">11</span></div>
+      <div class="rr"><span class="rn">5</span><span class="rnm">XMG1</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:46%;background:var(--purple)"></div></div></div><span class="rc">11</span></div>
+      <div class="rr"><span class="rn">6</span><span class="rnm">CAMPINAS</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:42%;background:var(--gold)"></div></div></div><span class="rc">10</span></div>
+      <div class="rr"><span class="rn">7</span><span class="rnm">BRXSP10</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:33%;background:var(--blue)"></div></div></div><span class="rc">8</span></div>
+      <div class="rr"><span class="rn">8</span><span class="rnm">BRRJ02</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:25%;background:var(--text-muted)"></div></div></div><span class="rc">6</span></div>
+      <div class="rr"><span class="rn">9</span><span class="rnm">BRSP02/04</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:21%;background:var(--text-muted)"></div></div></div><span class="rc">5</span></div>
+      <div class="rr"><span class="rn">10</span><span class="rnm">Outros</span><div class="rbw"><div class="rbar"><div class="rfill" style="width:15%;background:var(--text-muted)"></div></div></div><span class="rc">—</span></div>
+    </div>
+    <div class="card">
+      <div class="ct">Composição Top 5 vs Outros</div>
+      <canvas id="c4pie"></canvas>
+    </div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="ct">Heatmap — Dia da Semana · W18</div>
+      <div style="margin-top:8px">
+        <div class="hmr"><span class="hml">Segunda</span><div class="hmc" style="width:32px;background:rgba(155,106,245,.1);color:var(--purple)">6</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">4.2%</span></div>
+        <div class="hmr"><span class="hml">Terça</span><div class="hmc" style="width:40px;background:rgba(155,106,245,.13);color:var(--purple)">8</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">5.6%</span></div>
+        <div class="hmr"><span class="hml">Quarta</span><div class="hmc" style="width:40px;background:rgba(155,106,245,.13);color:var(--purple)">8</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">5.6%</span></div>
+        <div class="hmr"><span class="hml">Quinta</span><div class="hmc" style="width:80px;background:rgba(155,106,245,.22);color:var(--purple)">16</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">11.3%</span></div>
+        <div class="hmr"><span class="hml">Sexta</span><div class="hmc" style="width:80px;background:rgba(155,106,245,.22);color:var(--purple)">16</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">11.3%</span></div>
+        <div class="hmr"><span class="hml">Sábado ⚠️</span><div class="hmc" style="width:375px;background:rgba(255,77,106,.4);color:var(--red);font-weight:700;font-size:13px">75</div><span style="margin-left:8px;font-size:10px;color:var(--red);font-family:'DM Mono',monospace;font-weight:700">52.8%</span></div>
+        <div class="hmr"><span class="hml">Domingo</span><div class="hmc" style="width:65px;background:rgba(155,106,245,.18);color:var(--purple)">13</div><span style="margin-left:8px;font-size:10px;color:var(--text-muted);font-family:'DM Mono',monospace">9.2%</span></div>
+      </div>
+      <div class="hmn">💡 Sábado (feriado 01/05) = 52.8% das ocorrências da semana.</div>
+    </div>
+    <div class="card">
+      <div class="ct">Distribuição por Faixa Horária (CPT)</div>
+      <canvas id="c4faixa"></canvas>
+      <div style="margin-top:14px">
+        <div class="sr"><span class="sn">🌙 Madrugada (0h–6h)</span><span class="sv" style="color:var(--blue)">77 · 54.2%</span></div>
+        <div class="sr"><span class="sn">🌅 Manhã (6h–12h)</span><span class="sv" style="color:var(--gold)">34 · 23.9%</span></div>
+        <div class="sr"><span class="sn">🌆 Noite (18h–24h)</span><span class="sv" style="color:var(--purple)">20 · 14.1%</span></div>
+        <div class="sr"><span class="sn">☀️ Tarde (12h–18h)</span><span class="sv" style="color:var(--orange)">11 · 7.7%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="seclabel"><span class="sltext">Comparativo W17 vs W18</span><div class="sldiv"></div></div>
+  <div class="card" style="margin-bottom:18px">
+    <div class="ct" style="margin-bottom:8px">Volume por Dia da Semana — W17 vs W18</div>
+    <div style="display:flex;gap:16px;margin-bottom:16px;font-size:10px;color:var(--text-dim);font-family:'DM Mono',monospace">
+      <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--orange);margin-right:4px"></span>W17 · Tiradentes</span>
+      <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--purple);margin-right:4px"></span>W18 · 01/05</span>
+    </div>
+    <canvas id="c4dow" style="max-height:190px"></canvas>
+  </div>
+
+  <div class="seclabel"><span class="sltext">Insights</span><div class="sldiv"></div></div>
+  <div class="ins-grid">
+    <div class="ins"><div class="ins-ico">📉</div><div><div class="ins-title" style="color:var(--green)">Redução de 28% nas Ocorrências</div><div class="ins-text">W18 registrou <strong style="color:var(--green)">142 infrutíferas contra 198 de W17</strong> — queda de 28.3%. Isso pode refletir melhorias no protocolo, ajuste de CPTs ou diferença no perfil operacional de sábado vs quarta-feira.</div></div></div>
+    <div class="ins"><div class="ins-ico">🔁</div><div><div class="ins-title" style="color:var(--purple)">BRXSP9 Permanece no Topo</div><div class="ins-text">BRXSP9 lidera pelo segundo feriado consecutivo, mas caiu de 43 para <strong>24 ocorrências (-44%)</strong>. Ainda representa 16.9% do total — a origem continua sendo a mais crítica e merece protocolo específico para feriados.</div></div></div>
+    <div class="ins"><div class="ins-ico">🆕</div><div><div class="ins-title">ARENA e CAMPINAS: Novos Ofensores</div><div class="ins-text">ARENA (11) e CAMPINAS (10) emergem entre o top-5 em W18, ausentes no top-10 de W17. Isso indica <strong>hubs problemáticos específicos para feriados de sábado</strong>, com operação de remetentes diferente.</div></div></div>
+    <div class="ins"><div class="ins-ico">🌙</div><div><div class="ins-title">Madrugada Ainda Mais Dominante em W18</div><div class="ins-text">A faixa 0h–6h concentra <strong style="color:var(--blue)">54.2%</strong> dos casos em W18 — acima dos 48.9% de W17. CPTs noturnas em sábado de feriado têm risco estruturalmente alto e deveriam ser antecipadas ou reagendadas.</div></div></div>
+  </div>
+</div>
+
+<script>
+const C={gold:'#f5c842',cyan:'#38d9d9',red:'#ff4d6a',green:'#3ddc97',orange:'#ff8c42',blue:'#5b9bf5',purple:'#9b6af5',border:'#252830',dim:'#7b8099'};
+Chart.defaults.color=C.dim;Chart.defaults.borderColor=C.border;
+Chart.defaults.font.family="'DM Mono',monospace";Chart.defaults.font.size=11;
+
+function showPage(id,tab){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  tab.classList.add('active');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+const bo={responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},scales:{x:{grid:{color:C.border},ticks:{color:C.dim}},y:{grid:{color:C.border},ticks:{color:C.dim}}}};
+
+function donut(id,labels,data,colors){
+  new Chart(document.getElementById(id),{type:'doughnut',data:{labels,datasets:[{data,backgroundColor:colors.map(c=>c+'cc'),borderColor:'#111318',borderWidth:3,hoverOffset:8}]},options:{responsive:true,cutout:'58%',plugins:{legend:{display:true,position:'bottom',labels:{color:C.dim,boxWidth:10,padding:10,font:{size:10}}},tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${ctx.raw}`}}}}});
+}
+function barChart(id,labels,ds,cb){
+  new Chart(document.getElementById(id),{type:'bar',data:{labels,datasets:ds},options:{...bo,scales:{x:{grid:{color:C.border},ticks:{color:C.dim}},y:{grid:{color:C.border},ticks:{color:C.dim,callback:cb}}},plugins:{legend:{display:false}}}});
+}
+
+// P1
+donut('c1pie',['✅ Executadas (45)','🔴 Infrutífera (7)','🟠 Cancel. Prévio (1)','🟣 Erro Prog. (1)'],[45,7,1,1],[C.green,C.red,C.orange,C.purple]);
+barChart('c1ocup',['0–20%','20–40%','40–60%','60–80%','80–100%'],[{data:[14,12,9,4,15],backgroundColor:C.cyan+'55',borderColor:C.cyan,borderWidth:2,borderRadius:5}],v=>v+' rotas');
+barChart('c1sav',['<R$1k','R$1–2k','R$2–4k','R$4–8k','>R$8k'],[{data:[3,16,21,9,5],backgroundColor:C.green+'55',borderColor:C.green,borderWidth:2,borderRadius:5}],v=>v+' rotas');
+
+// P2
+donut('c2pie',['✅ Executadas (81)','🔴 Infrutífera (3)','🟠 Cancel. Prévio (2)','🔵 Ajuste Pleito (1)','⚫ No-Show (1)'],[81,3,2,1,1],[C.green,C.red,C.orange,C.blue,C.dim]);
+barChart('c2ocup',['0–20%','20–40%','40–60%','60–80%','80–100%'],[{data:[31,24,11,7,16],backgroundColor:C.blue+'55',borderColor:C.blue,borderWidth:2,borderRadius:5}],v=>v+' rotas');
+barChart('c2sav',['<R$1k','R$1–2k','R$2–4k','R$4–8k','>R$8k'],[{data:[2,14,38,22,12],backgroundColor:C.green+'55',borderColor:C.green,borderWidth:2,borderRadius:5}],v=>v+' rotas');
+
+// P3
+donut('c3pie',['BRXSP9 (43)','BRPR01 (16)','BRXSP2 (15)','BRXSP5 (14)','XMG1 (13)','Outros (97)'],[43,16,15,14,13,97],[C.red,C.orange,C.gold,C.blue,C.purple,C.dim]);
+donut('c3faixa',['Madrugada 0h–6h (97)','Manhã 6h–12h (43)','Tarde 12h–18h (31)','Noite 18h–24h (27)'],[97,43,31,27],[C.blue,C.gold,C.orange,C.purple]);
+
+// P4
+donut('c4pie',['BRXSP9 (24)','BRXSP5 (14)','BRPR01 (13)','ARENA (11)','XMG1 (11)','Outros (69)'],[24,14,13,11,11,69],[C.red,C.orange,C.gold,C.purple,C.blue,C.dim]);
+donut('c4faixa',['Madrugada 0h–6h (77)','Manhã 6h–12h (34)','Noite 18h–24h (20)','Tarde 12h–18h (11)'],[77,34,20,11],[C.blue,C.gold,C.purple,C.orange]);
+
+const days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+new Chart(document.getElementById('c4dow'),{type:'bar',data:{labels:days,datasets:[{label:'W17',data:[8,11,104,27,23,15,10],backgroundColor:C.orange+'66',borderColor:C.orange,borderWidth:2,borderRadius:5},{label:'W18',data:[6,8,8,16,16,75,13],backgroundColor:C.purple+'55',borderColor:C.purple,borderWidth:2,borderRadius:5}]},options:{...bo,plugins:{legend:{display:true,position:'bottom',labels:{color:C.dim,boxWidth:12,padding:14,font:{size:10}}}}}});
+</script>
+</body>
+</html>
